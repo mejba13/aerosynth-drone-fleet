@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AEROSYNTH — Command the Skies</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<script>
+const TWEAKS = /*EDITMODE-BEGIN*/{
+  "accent": "#00D4FF",
+  "danger": "#FF2D55",
+  "amber": "#FFB800",
+  "bg": "#050A0F",
+  "scanlines": true,
+  "crosshair": true,
+  "gridIntensity": 0.55,
+  "heroVariant": "grid",
+  "tickerSpeed": 60
+}/*EDITMODE-END*/;
+window.__TWEAKS__ = { ...TWEAKS };
+</script>
+<style>
+  :root{
+    --bg:#050A0F;
+    --bg-2:#070E16;
+    --bg-3:#0B1420;
+    --panel:#08121C;
+    --panel-2:#0C1826;
+    --line:#13283D;
+    --line-2:#1B3A57;
+    --accent:#00D4FF;
+    --accent-dim:#0099BD;
+    --accent-10:rgba(0,212,255,0.10);
+    --accent-20:rgba(0,212,255,0.22);
+    --accent-40:rgba(0,212,255,0.40);
+    --danger:#FF2D55;
+    --danger-dim:#B31E3C;
+    --amber:#FFB800;
+    --amber-dim:#9C7100;
+    --text:#E8F4F8;
+    --muted:#4A6070;
+    --muted-2:#6A8598;
+    --ok:#3BE8A0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:"IBM Plex Mono", ui-monospace, monospace;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  body{overflow-x:hidden}
+  h1,h2,h3,h4,h5{font-family:"Orbitron", sans-serif;font-weight:700;letter-spacing:0.02em;margin:0;color:var(--text)}
+  a{color:inherit;text-decoration:none}
+  button{font-family:inherit;cursor:pointer}
+  ::selection{background:var(--accent);color:#001018}
+
+  /* ---- Custom crosshair cursor ---- */
+  body.cross, body.cross *{cursor:none !important}
+  #cursor{position:fixed;top:0;left:0;width:28px;height:28px;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);mix-blend-mode:screen;display:none}
+  body.cross #cursor{display:block}
+  #cursor::before,#cursor::after,#cursor .dot,#cursor .ring{content:"";position:absolute;background:var(--accent)}
+  #cursor::before{left:50%;top:0;width:1px;height:10px;transform:translateX(-50%);box-shadow:0 18px 0 var(--accent)}
+  #cursor::after{top:50%;left:0;height:1px;width:10px;transform:translateY(-50%);box-shadow:18px 0 0 var(--accent)}
+  #cursor .dot{left:50%;top:50%;width:3px;height:3px;transform:translate(-50%,-50%);background:var(--accent)}
+  #cursor .ring{left:50%;top:50%;width:18px;height:18px;background:transparent;border:1px solid var(--accent-40);border-radius:50%;transform:translate(-50%,-50%)}
+
+  /* ---- Global type utilities ---- */
+  .label{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:var(--muted-2)}
+  .label.accent{color:var(--accent)}
+  .label.amber{color:var(--amber)}
+  .label.danger{color:var(--danger)}
+  .mono{font-family:"IBM Plex Mono",monospace}
+  .display{font-family:"Orbitron",sans-serif;font-weight:800;letter-spacing:0.04em}
+
+  /* ---- Scanline & grid FX ---- */
+  .scanlines::after{
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(to bottom, rgba(0,212,255,0.04) 0px, rgba(0,212,255,0.04) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:screen;opacity:0.55
+  }
+  body.no-scan .scanlines::after{display:none}
+  .scan-sweep{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+  .scan-sweep::before{
+    content:"";position:absolute;left:0;right:0;top:-20%;height:14%;
+    background:linear-gradient(to bottom, transparent 0%, rgba(0,212,255,0.18) 50%, transparent 100%);
+    animation:sweep 7s linear infinite;filter:blur(1px)
+  }
+  @keyframes sweep{0%{transform:translateY(0)}100%{transform:translateY(900%)}}
+
+  .hudgrid{position:absolute;inset:0;pointer-events:none;opacity:var(--grid-intensity,.55);
+    background-image:
+      linear-gradient(to right, rgba(0,212,255,0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,212,255,0.08) 1px, transparent 1px),
+      linear-gradient(to right, rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    mask-image: radial-gradient(ellipse at 50% 45%, black 0%, rgba(0,0,0,0.6) 55%, transparent 85%);
+  }
+  .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.7) 100%)}
+
+  /* ---- Buttons ---- */
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;border:1px solid transparent;font-family:"Orbitron",sans-serif;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;font-size:12px;position:relative;transition:all .2s ease;clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))}
+  .btn-primary{background:var(--accent);color:#021018;border-color:var(--accent)}
+  .btn-primary:hover{background:#fff;border-color:#fff;box-shadow:0 0 30px var(--accent-40)}
+  .btn-ghost{background:transparent;color:var(--accent);border:1px solid var(--accent-40)}
+  .btn-ghost:hover{border-color:var(--accent);background:var(--accent-10);box-shadow:0 0 20px var(--accent-20)}
+  .btn .arr{font-family:"IBM Plex Mono",monospace;letter-spacing:0}
+
+  /* ---- Panels ---- */
+  .panel{position:relative;background:linear-gradient(180deg, rgba(12,24,38,0.6), rgba(8,18,28,0.85));border:1px solid var(--line)}
+  .panel::before,.panel::after{content:"";position:absolute;width:10px;height:10px;border:1px solid var(--accent);pointer-events:none}
+  .panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+  .panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+  .panel-corners{position:absolute;inset:0;pointer-events:none}
+  .panel-corners i{position:absolute;width:10px;height:10px;border:1px solid var(--accent)}
+  .panel-corners i.tr{top:-1px;right:-1px;border-left:0;border-bottom:0}
+  .panel-corners i.bl{bottom:-1px;left:-1px;border-right:0;border-top:0}
+
+  /* ---- Pulsing glow ---- */
+  .pulse{animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.5;filter:drop-shadow(0 0 0 var(--accent))}50%{opacity:1;filter:drop-shadow(0 0 8px var(--accent))}}
+  .dot{display:inline-block;width:6px;height:6px;background:var(--accent);border-radius:50%;box-shadow:0 0 8px var(--accent)}
+  .dot.amber{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  .dot.danger{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+
+  /* ---- Reveal on scroll ---- */
+  .reveal{opacity:0;transform:translateY(14px);transition:opacity .7s ease, transform .7s ease}
+  .reveal.on{opacity:1;transform:none}
+
+  /* ---- Nav ---- */
+  nav.top{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:18px 40px;background:linear-gradient(180deg, rgba(5,10,15,0.9), rgba(5,10,15,0.3));backdrop-filter:blur(6px);border-bottom:1px solid rgba(19,40,61,0.6)}
+  nav.top .logo{display:flex;align-items:center;gap:12px}
+  nav.top .logo .mark{width:28px;height:28px;position:relative;display:grid;place-items:center}
+  nav.top .logo .mark svg{width:100%;height:100%}
+  nav.top .logo .wm{font-family:"Orbitron",sans-serif;font-weight:800;letter-spacing:0.28em;font-size:14px}
+  nav.top ul{list-style:none;display:flex;gap:28px;margin:0;padding:0}
+  nav.top ul a{font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:var(--muted-2);padding:6px 0;border-bottom:1px solid transparent;transition:all .2s}
+  nav.top ul a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  nav.top .auth{display:flex;gap:10px;align-items:center}
+  nav.top .auth .chip{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line-2);font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted-2)}
+  nav.top .auth .chip .dot{width:6px;height:6px}
+
+  /* ---- Section chrome ---- */
+  section{position:relative}
+  .sec-wrap{max-width:1440px;margin:0 auto;padding:0 40px}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin-bottom:40px}
+  .sec-head .kicker{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .sec-head h2{font-size:42px;line-height:1}
+  .sec-head .sub{color:var(--muted-2);max-width:440px;font-size:13px}
+
+  /* ---- Hero specific ---- */
+  .hero{min-height:100vh;position:relative;overflow:hidden;display:flex;align-items:center;padding-top:80px}
+  .hero-bg{position:absolute;inset:0;background:
+    radial-gradient(ellipse 60% 50% at 50% 35%, rgba(0,60,90,0.45), transparent 70%),
+    linear-gradient(180deg, #050A0F 0%, #060D14 60%, #04080C 100%);}
+  .hero .rings{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:1100px;height:1100px;pointer-events:none;opacity:.4}
+  .hero .rings circle{fill:none;stroke:var(--accent);stroke-width:1;opacity:.3}
+  .hero .rings circle.dashed{stroke-dasharray:4 8;opacity:.2}
+  .hero .coord{position:absolute;font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--accent);letter-spacing:0.14em;opacity:.75}
+
+  /* ---- Ticker ---- */
+  .ticker{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg, rgba(20,14,0,0.5), rgba(10,8,0,0.3));position:relative;overflow:hidden}
+  .ticker::before,.ticker::after{content:"";position:absolute;top:0;bottom:0;width:120px;z-index:2;pointer-events:none}
+  .ticker::before{left:0;background:linear-gradient(to right, var(--bg), transparent)}
+  .ticker::after{right:0;background:linear-gradient(to left, var(--bg), transparent)}
+  .ticker-track{display:flex;white-space:nowrap;animation:slide var(--ticker-speed,60s) linear infinite;padding:14px 0;gap:56px;will-change:transform}
+  .ticker:hover .ticker-track{animation-play-state:paused}
+  @keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .tk-item{display:inline-flex;align-items:center;gap:12px;font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:0.12em;color:var(--amber);text-shadow:0 0 8px rgba(255,184,0,0.35)}
+  .tk-item .sep{opacity:.35;color:var(--muted)}
+  .tk-item .lbl{color:var(--muted-2);letter-spacing:0.22em;text-transform:uppercase;font-size:10px}
+  .tk-item .val{color:var(--amber)}
+  .tk-item.cyan .val{color:var(--accent);text-shadow:0 0 8px var(--accent-40)}
+  .tk-item.red .val{color:var(--danger);text-shadow:0 0 8px rgba(255,45,85,0.45)}
+  .tk-item.ok .val{color:var(--ok);text-shadow:0 0 8px rgba(59,232,160,0.4)}
+
+  /* ---- Feature cards ---- */
+  .features{padding:140px 0 120px;position:relative}
+  .fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line)}
+  .fcard{padding:40px 32px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);position:relative;transition:all .3s ease;background:rgba(8,18,28,0.25)}
+  .fcard:nth-child(3n){border-right:0}
+  .fcard:nth-last-child(-n+3){border-bottom:0}
+  .fcard:hover{background:rgba(0,212,255,0.04);transform:translateY(-2px);box-shadow:inset 0 0 0 1px var(--accent), 0 0 40px rgba(0,212,255,0.15)}
+  .fcard .ficon{width:54px;height:54px;border:1px solid var(--accent-40);display:grid;place-items:center;margin-bottom:28px;color:var(--accent);position:relative;transition:all .3s}
+  .fcard:hover .ficon{border-color:var(--accent);box-shadow:0 0 20px var(--accent-40);background:rgba(0,212,255,0.05)}
+  .fcard .ficon svg{width:26px;height:26px}
+  .fcard h3{font-size:16px;margin-bottom:12px;letter-spacing:0.06em}
+  .fcard p{color:var(--muted-2);font-size:13px;line-height:1.65;margin:0}
+  .fcard .num{position:absolute;top:16px;right:18px;font-size:10px;color:var(--muted);letter-spacing:0.2em}
+
+  /* ---- Mission control ---- */
+  .mc{padding:120px 0;position:relative}
+  .mc-panel{position:relative;background:#04090E;border:1px solid var(--line);padding:24px;min-height:640px}
+  .mc-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .mc-head .tabs{display:flex;gap:4px}
+  .mc-head .tab{padding:8px 14px;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted-2);border:1px solid var(--line)}
+  .mc-head .tab.on{color:var(--accent);border-color:var(--accent);background:var(--accent-10)}
+  .mc-body{display:grid;grid-template-columns:220px 1fr 260px;gap:18px;height:560px}
+  .mc-side{border:1px solid var(--line);padding:16px;background:rgba(6,13,20,0.6);display:flex;flex-direction:column;gap:14px;overflow:hidden}
+  .mc-map{border:1px solid var(--line);position:relative;overflow:hidden;background:
+    radial-gradient(ellipse at 30% 60%, rgba(0,80,110,0.35), transparent 60%),
+    radial-gradient(ellipse at 70% 30%, rgba(0,60,90,0.25), transparent 60%),
+    #03080D}
+  .mc-right{border:1px solid var(--line);padding:16px;background:rgba(6,13,20,0.6);display:flex;flex-direction:column;gap:14px;overflow:hidden}
+
+  /* Map grid/topo */
+  .topo{position:absolute;inset:0;
+    background-image:
+      linear-gradient(to right, rgba(0,212,255,0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,212,255,0.06) 1px, transparent 1px);
+    background-size:40px 40px}
+  .topo-soft{position:absolute;inset:0;
+    background-image:
+      linear-gradient(to right, rgba(0,212,255,0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,212,255,0.12) 1px, transparent 1px);
+    background-size:200px 200px}
+
+  /* ---- Stats ---- */
+  .stats{padding:100px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg, #03070B, #060D14, #03070B);position:relative;overflow:hidden}
+  .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+  .stat{padding:30px 24px;border-right:1px solid var(--line);position:relative}
+  .stat:last-child{border-right:0}
+  .stat .v{font-family:"Orbitron",sans-serif;font-weight:800;font-size:56px;line-height:1;color:var(--accent);text-shadow:0 0 24px var(--accent-20);letter-spacing:0.02em}
+  .stat .suff{color:var(--accent);font-size:32px;margin-left:2px}
+  .stat .l{margin-top:14px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:var(--muted-2)}
+  .stat .tick{position:absolute;top:30px;right:24px;font-size:10px;color:var(--muted);letter-spacing:0.2em}
+
+  /* ---- Pricing ---- */
+  .pricing{padding:140px 0}
+  .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .pcard{position:relative;padding:36px 30px;background:rgba(8,18,28,0.6);border:1px solid var(--line);display:flex;flex-direction:column;gap:20px;transition:all .3s}
+  .pcard:hover{border-color:var(--accent-40)}
+  .pcard.featured{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-40) inset, 0 0 40px var(--accent-20);background:linear-gradient(180deg, rgba(0,212,255,0.05), rgba(0,212,255,0.01))}
+  .pcard.featured::before{content:"RECOMMENDED";position:absolute;top:-11px;left:30px;background:var(--accent);color:#021018;padding:4px 10px;font-size:10px;letter-spacing:0.22em;font-weight:700;font-family:"Orbitron"}
+  .pcard .ptier{font-size:11px;letter-spacing:0.3em;color:var(--muted-2);text-transform:uppercase}
+  .pcard h3{font-size:28px}
+  .pcard .price{display:flex;align-items:baseline;gap:4px}
+  .pcard .price .amt{font-family:"Orbitron";font-size:44px;font-weight:800;color:var(--text)}
+  .pcard .price .per{color:var(--muted-2);font-size:12px;letter-spacing:0.15em}
+  .pcard ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+  .pcard ul li{font-size:12px;color:var(--muted-2);display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed rgba(26,55,82,0.5)}
+  .pcard ul li svg{flex:none;width:14px;height:14px;color:var(--accent);margin-top:2px}
+  .pcard .pbtn{margin-top:auto}
+
+  /* ---- Footer ---- */
+  footer{border-top:1px solid var(--line);background:#03070B;padding:80px 0 40px;margin-top:40px;position:relative}
+  footer .fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px;padding-bottom:50px;border-bottom:1px solid var(--line)}
+  footer h4{font-size:11px;letter-spacing:0.28em;color:var(--muted-2);text-transform:uppercase;margin-bottom:18px;font-family:"IBM Plex Mono";font-weight:500}
+  footer a{display:block;color:var(--text);font-size:13px;padding:4px 0;transition:color .2s}
+  footer a:hover{color:var(--accent)}
+  footer .tagline{font-family:"Orbitron";font-weight:700;letter-spacing:0.3em;font-size:11px;color:var(--danger);margin-top:20px;padding:10px 14px;border:1px solid var(--danger);display:inline-block;background:rgba(255,45,85,0.06)}
+  footer .term{font-family:"IBM Plex Mono";font-size:12px;color:var(--muted-2)}
+  footer .term .p{color:var(--accent)}
+  footer .term a:hover .cmd{color:var(--accent)}
+  footer .bot{padding-top:30px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);letter-spacing:0.2em}
+
+  /* ---- Tweaks panel ---- */
+  #tweaks{position:fixed;bottom:20px;right:20px;z-index:1000;background:#030609;border:1px solid var(--accent-40);padding:16px;width:280px;display:none;font-family:"IBM Plex Mono";box-shadow:0 0 40px var(--accent-20)}
+  #tweaks.on{display:block}
+  #tweaks h4{font-family:"Orbitron";font-size:11px;letter-spacing:0.3em;color:var(--accent);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+  #tweaks .row{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+  #tweaks label{font-size:10px;letter-spacing:0.2em;color:var(--muted-2);text-transform:uppercase;display:flex;justify-content:space-between}
+  #tweaks input[type=color]{width:100%;height:28px;background:transparent;border:1px solid var(--line);cursor:pointer}
+  #tweaks input[type=range]{width:100%;accent-color:var(--accent)}
+  #tweaks select,#tweaks input[type=text]{width:100%;background:#05090D;color:var(--text);border:1px solid var(--line);padding:6px 8px;font-family:"IBM Plex Mono";font-size:11px}
+  #tweaks .toggle{display:flex;justify-content:space-between;align-items:center}
+  #tweaks .toggle input{accent-color:var(--accent)}
+
+  /* ---- Responsive fallback ---- */
+  @media (max-width: 1100px){
+    .fgrid{grid-template-columns:repeat(2,1fr)}
+    .fcard:nth-child(3n){border-right:1px solid var(--line)}
+    .fcard:nth-child(2n){border-right:0}
+    .pgrid{grid-template-columns:1fr}
+    .mc-body{grid-template-columns:1fr;height:auto}
+    .stats-grid{grid-template-columns:repeat(2,1fr)}
+    .stat:nth-child(2){border-right:0}
+    nav.top ul{display:none}
+    footer .fgrid{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- Crosshair cursor -->
+<div id="cursor"><span class="dot"></span><span class="ring"></span></div>
+
+<!-- Root -->
+<div id="root"></div>
+
+<!-- Tweaks panel -->
+<div id="tweaks">
+  <h4>TWEAKS <span class="label accent">// LIVE</span></h4>
+  <div class="row"><label>Accent <span id="v-accent">#00D4FF</span></label><input type="color" id="tw-accent" value="#00D4FF" /></div>
+  <div class="row"><label>Danger <span id="v-danger">#FF2D55</span></label><input type="color" id="tw-danger" value="#FF2D55" /></div>
+  <div class="row"><label>Amber <span id="v-amber">#FFB800</span></label><input type="color" id="tw-amber" value="#FFB800" /></div>
+  <div class="row"><label>Background <span id="v-bg">#050A0F</span></label><input type="color" id="tw-bg" value="#050A0F" /></div>
+  <div class="row"><label>Grid intensity <span id="v-grid">0.55</span></label><input type="range" min="0" max="1" step="0.05" value="0.55" id="tw-grid" /></div>
+  <div class="row"><label>Ticker speed <span id="v-speed">60s</span></label><input type="range" min="20" max="160" step="5" value="60" id="tw-speed" /></div>
+  <div class="row"><label>Hero variant</label>
+    <select id="tw-hero">
+      <option value="grid">HUD Grid</option>
+      <option value="radar">Radar Sweep</option>
+      <option value="terrain">Terrain Wireframe</option>
+    </select>
+  </div>
+  <div class="row toggle"><label>Scanlines</label><input type="checkbox" id="tw-scan" checked /></div>
+  <div class="row toggle"><label>Crosshair cursor</label><input type="checkbox" id="tw-cross" checked /></div>
+</div>
+
+<!-- React + Babel -->
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="components.jsx"></script>
+<script type="text/babel" src="sections.jsx"></script>
+<script type="text/babel" src="app.jsx"></script>
+
+<script>
+// ---- Cursor tracking ----
+(function(){
+  const c = document.getElementById('cursor');
+  window.addEventListener('mousemove', e=>{
+    c.style.left = e.clientX+'px';
+    c.style.top = e.clientY+'px';
+  });
+  document.body.classList.add('cross');
+})();
+
+// ---- Scroll reveal ----
+(function(){
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('on'); io.unobserve(e.target) }});
+  },{threshold:0.12});
+  const scan = new MutationObserver(()=>{
+    document.querySelectorAll('.reveal:not(.on)').forEach(el=>io.observe(el));
+  });
+  scan.observe(document.body,{subtree:true,childList:true});
+})();
+
+// ---- Tweaks wiring ----
+(function(){
+  const root = document.documentElement;
+  const apply = (k,v)=>{
+    window.__TWEAKS__[k]=v;
+    if(k==='accent') root.style.setProperty('--accent',v);
+    if(k==='danger') root.style.setProperty('--danger',v);
+    if(k==='amber') root.style.setProperty('--amber',v);
+    if(k==='bg'){ root.style.setProperty('--bg',v); document.body.style.background=v; }
+    if(k==='gridIntensity') root.style.setProperty('--grid-intensity',v);
+    if(k==='tickerSpeed') root.style.setProperty('--ticker-speed', v+'s');
+    if(k==='scanlines') document.body.classList.toggle('no-scan', !v);
+    if(k==='crosshair') document.body.classList.toggle('cross', v);
+    // post persist
+    try{ window.parent.postMessage({type:'__edit_mode_set_keys', edits:{[k]:v}}, '*'); }catch(e){}
+  };
+  // init
+  apply('accent',TWEAKS.accent); apply('danger',TWEAKS.danger); apply('amber',TWEAKS.amber);
+  apply('bg',TWEAKS.bg); apply('gridIntensity',TWEAKS.gridIntensity); apply('tickerSpeed',TWEAKS.tickerSpeed);
+  apply('scanlines',TWEAKS.scanlines); apply('crosshair',TWEAKS.crosshair);
+
+  const q = id=>document.getElementById(id);
+  const bindColor = (id,key,lbl)=>{ const el=q(id); el.value=TWEAKS[key]; el.addEventListener('input',e=>{ apply(key,e.target.value); q(lbl).textContent=e.target.value; }); };
+  bindColor('tw-accent','accent','v-accent');
+  bindColor('tw-danger','danger','v-danger');
+  bindColor('tw-amber','amber','v-amber');
+  bindColor('tw-bg','bg','v-bg');
+  q('tw-grid').addEventListener('input',e=>{apply('gridIntensity',parseFloat(e.target.value)); q('v-grid').textContent=e.target.value;});
+  q('tw-speed').addEventListener('input',e=>{apply('tickerSpeed',parseInt(e.target.value)); q('v-speed').textContent=e.target.value+'s';});
+  q('tw-scan').addEventListener('change',e=>apply('scanlines',e.target.checked));
+  q('tw-cross').addEventListener('change',e=>apply('crosshair',e.target.checked));
+  q('tw-hero').value = TWEAKS.heroVariant;
+  q('tw-hero').addEventListener('change',e=>{ apply('heroVariant',e.target.value); window.dispatchEvent(new CustomEvent('hero-variant',{detail:e.target.value})); });
+
+  // Host edit-mode protocol — register listener BEFORE announcing
+  window.addEventListener('message',(ev)=>{
+    if(!ev.data || typeof ev.data!=='object') return;
+    if(ev.data.type==='__activate_edit_mode') q('tweaks')?.classList.add('on'), document.getElementById('tweaks').classList.add('on');
+    if(ev.data.type==='__deactivate_edit_mode') document.getElementById('tweaks').classList.remove('on');
+  });
+  try{ window.parent.postMessage({type:'__edit_mode_available'}, '*'); }catch(e){}
+})();
+</script>
+</body>
+</html>
